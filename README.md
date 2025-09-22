@@ -1,96 +1,181 @@
 # Investing Platform
 
 ## Overview
-The Investing platform is intended to help users research companies, build diversified portfolios, and track performance against market benchmarks. The application will eventually provide:
+The Investing platform will help individuals research companies, construct diversified portfolios, and track performance against market benchmarks. The product is currently in the planning phase and this repository only contains documentation. The sections below outline the initial scope, technical decisions, and the concrete steps required to bring the first version online.
 
-- Data ingestion from financial APIs for equities, ETFs, and cryptocurrencies.
-- Portfolio construction tools with configurable risk profiles and allocation strategies.
-- Real-time dashboards with price updates and key metrics such as volatility, Sharpe ratio, and dividend yield.
-- Backtesting and simulation capabilities for evaluating strategies before committing real funds.
+## Table of Contents
+1. [Product Goals](#product-goals)
+2. [System Architecture](#system-architecture)
+3. [Planned Tech Stack](#planned-tech-stack)
+4. [Repository Layout](#repository-layout)
+5. [Prerequisites](#prerequisites)
+6. [Local Setup](#local-setup)
+7. [Configuration](#configuration)
+8. [Quality and Testing](#quality-and-testing)
+9. [Deployment Workflow](#deployment-workflow)
+10. [Project Roadmap](#project-roadmap)
+11. [Contributing](#contributing)
+12. [Support](#support)
 
-## Repository Structure
-At the moment this repository only contains documentation; the application code has not yet been added. As development progresses, the repository will be organized as follows:
+## Product Goals
+- Aggregate market data for equities, ETFs, and cryptocurrencies from vetted third-party APIs.
+- Provide configurable model portfolios, rebalancing suggestions, and risk analysis tools.
+- Deliver real-time dashboards with streaming quotes, alerts, and scenario analysis.
+- Offer historical backtesting and paper-trading simulators so users can validate strategies safely.
+
+## System Architecture
+The first production milestone will consist of three services talking over REST and a shared event bus:
+
+1. **Market Data Service** (FastAPI) – normalizes quotes, corporate actions, and fundamentals into PostgreSQL.
+2. **Portfolio Service** (FastAPI) – tracks holdings, calculates risk metrics, and exposes rebalance endpoints.
+3. **Web Client** (React + Vite) – surfaces dashboards, alerts, and modeling tools to end users.
+
+Supporting components:
+- PostgreSQL for durable storage of user portfolios and historical data.
+- Redis for caching high-frequency quotes and throttling.
+- Kafka (or Redpanda) as the event backbone for streaming updates to the UI.
+- S3-compatible object storage for reports and exports.
+
+Security and compliance considerations:
+- All services authenticate via JWT issued by Auth0 (or a self-hosted alternative) with role-based access control.
+- Transport security enforced through HTTPS/TLS everywhere.
+- Audit logging persisted to a separate append-only bucket for regulatory review.
+
+## Planned Tech Stack
+| Layer | Technology | Notes |
+|-------|------------|-------|
+| Backend services | Python 3.11, FastAPI, SQLAlchemy | Async stack, dependency-injected services |
+| Frontend | TypeScript, React 18, Vite, Tailwind CSS | Component-driven dashboards |
+| Data | PostgreSQL 15, Redis 7, Kafka/Redpanda | Managed via Docker Compose locally |
+| Infrastructure | Terraform, Kubernetes, GitHub Actions | GitOps-style deployments |
+| Observability | Prometheus, Grafana, OpenTelemetry | Automatic trace/export pipeline |
+
+## Repository Layout
+Planned structure once implementation begins:
 
 ```
 Investing/
-├─ docs/                # Architecture diagrams, decision records, and product specs
-├─ infrastructure/      # IaC templates (Terraform, Pulumi) and deployment scripts
-├─ services/            # Back-end microservices (Python/FastAPI) for data, portfolio, and analytics domains
-├─ frontend/            # React-based web client for dashboards and trade simulation
-├─ scripts/             # Utility scripts for data loading, quality checks, and maintenance tasks
-└─ tests/               # Unit, integration, and end-to-end test suites
+├─ docs/                # Architecture diagrams, decision records, product specs
+├─ infrastructure/      # Terraform modules, Helm charts, deployment manifests
+├─ services/
+│  ├─ market-data/      # Data ingestion and normalization APIs
+│  ├─ portfolios/       # Portfolio management APIs
+│  └─ analytics/        # Risk metrics and backtesting jobs
+├─ frontend/            # Web client source, assets, and component library
+├─ scripts/             # Helper utilities for seeding data and maintenance
+└─ tests/               # Unit, integration, contract, and E2E suites
 ```
 
-## Getting Started
-Although the codebase is not yet available, you can prepare your environment to contribute once the initial services land.
+## Prerequisites
+Install the following tools before cloning the repo locally:
+- Git 2.40+
+- Python 3.11+
+- Node.js 20+ and pnpm 8+
+- Docker 24+ and Docker Compose
+- Make
+- Terraform 1.6+
 
-1. **Install prerequisites**
-   - Python 3.11+
-   - Node.js 20+
-   - Docker and Docker Compose
-   - Make
-2. **Set up a virtual environment**
+## Local Setup
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/<org>/Investing.git
+   cd Investing
+   ```
+2. **Create virtual environment**
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
    pip install --upgrade pip
    ```
-3. **Install tooling** (to be executed once `pyproject.toml` and `package.json` are committed)
+3. **Bootstrap tooling** (after the initial `pyproject.toml` and `package.json` are added)
    ```bash
    make install
    ```
-
-## Development Workflow
-- Branch from `main` for each feature or bug fix and create pull requests with descriptive summaries.
-- Follow conventional commit messages (e.g., `feat: add portfolio optimizer service`).
-- Ensure all linting, unit tests, and type checks pass before submitting a PR.
-- Request peer reviews and incorporate feedback before merging.
+4. **Start local stack** (will be available once Docker Compose files are committed)
+   ```bash
+   make up
+   # or docker compose up --build
+   ```
+5. **Run database migrations** (Alembic scripts to be added in `/services/market-data/migrations` and `/services/portfolios/migrations`)
+   ```bash
+   make migrate
+   ```
+6. **Seed development data**
+   ```bash
+   make seed
+   ```
 
 ## Configuration
-Environment variables will be managed through a `.env` file and can include:
+Create a `.env.local` file (ignored by Git) using the template below. These variables will be consumed by `docker compose`, backend services, and the web client.
 
-| Variable | Description |
-|----------|-------------|
-| `FINANCE_API_KEY` | API key for market data provider (e.g., Polygon, Alpha Vantage). |
-| `DATABASE_URL` | Connection string for the primary PostgreSQL database. |
-| `REDIS_URL` | Redis cache endpoint for rate limiting and caching quote data. |
-| `AUTH_SECRET` | Secret key for JWT token signing. |
+```
+# Market data providers
+FINANCE_API_KEY=
+FINANCE_API_SECRET=
+FINANCE_API_BASE_URL=https://api.polygon.io
 
-Secrets should never be committed to version control. For local development, use a `.env.local` file ignored by Git.
+# Databases
+DATABASE_URL=postgresql+psycopg://investing:investing@localhost:5432/investing
+REDIS_URL=redis://localhost:6379/0
 
-## Testing Strategy
-Once the code is present, the following test layers will be enforced:
+# Messaging
+KAFKA_BROKERS=localhost:29092
 
-- **Unit tests** for domain logic using `pytest`.
-- **Integration tests** to verify API contracts and data ingestion pipelines using Dockerized dependencies.
-- **End-to-end tests** powered by Playwright to validate user flows in the web client.
-- **Static analysis** using `ruff`, `mypy`, and `eslint` to maintain quality.
+# Authentication
+AUTH_DOMAIN=investing.us.auth0.com
+AUTH_AUDIENCE=https://api.investing.local
+AUTH_CLIENT_ID=
+AUTH_CLIENT_SECRET=
+AUTH_JWT_SIGNING_KEY=
+```
 
-Developers should run `make test` before pushing changes; the CI pipeline will run the same suite.
+Additional configuration notes:
+- Never commit populated `.env*` files or secrets to Git.
+- Production secrets are stored in the cloud secret manager (AWS Secrets Manager or GCP Secret Manager, depending on hosting decision).
+- Feature flags will be served from LaunchDarkly; the SDK keys belong in the environment configuration.
 
-## Deployment
-The production deployment will be orchestrated via GitHub Actions and Terraform:
+## Quality and Testing
+The following checks will be enforced locally and in CI:
+- `make lint` – runs Ruff (Python), ESLint (frontend), and Terraform fmt/validate.
+- `make typecheck` – executes MyPy for backend services and TypeScript type checks for the frontend.
+- `make test` – executes unit and integration suites with Dockerized dependencies.
+- `make e2e` – runs Playwright browser tests against a locally started stack.
+- `make security` – executes dependency vulnerability scans (pip-audit, npm audit, and Trivy for container images).
 
-1. Automated build and test pipelines run on every push to `main`.
-2. Successful builds publish container images to a registry (e.g., GHCR or ECR).
-3. Terraform applies infrastructure changes to the target cloud environment.
-4. Rolling updates deploy the latest services to the Kubernetes cluster.
+CI failures block merges to `main`. Developers should run the full suite before opening a pull request.
 
-## Roadmap
-- [ ] Scaffold FastAPI services for market data, portfolios, and analytics.
-- [ ] Add PostgreSQL schema migrations with Alembic.
-- [ ] Integrate third-party market data provider.
-- [ ] Build React dashboard with charting and alerting.
-- [ ] Implement comprehensive monitoring (Prometheus, Grafana) and alerting.
+## Deployment Workflow
+1. Pull requests merge into `main` only after successful reviews and green checks.
+2. GitHub Actions builds service images, runs tests, and pushes tagged artifacts to GHCR.
+3. A promotion workflow applies Terraform against the target environment (staging → production) and updates Kubernetes manifests via Helm.
+4. ArgoCD monitors the repository and performs rolling updates with health checks.
+5. Smoke tests verify API health and UI availability before the release is marked successful.
+
+Rollback strategy:
+- Helm releases retain the previous revision for immediate rollback.
+- Database migrations use a forward-only strategy with pre-deployment backups.
+- Feature flags gate risky functionality for progressive exposure.
+
+## Project Roadmap
+| Phase | Deliverables | Target |
+|-------|--------------|--------|
+| Phase 0 | Finalize architecture diagrams, pick vendors, prepare IaC scaffolding | Week 0–2 |
+| Phase 1 | Implement market data service MVP with scheduled ingest and REST endpoints | Week 3–6 |
+| Phase 2 | Add portfolio service, risk calculations, and authentication integration | Week 7–10 |
+| Phase 3 | Ship React dashboard with live data feeds and alerting | Week 11–14 |
+| Phase 4 | Harden infrastructure, add observability, and prepare SOC2-aligned controls | Week 15–18 |
+
+Progress is tracked via GitHub Projects; update task statuses daily during stand-up.
 
 ## Contributing
-1. Open an issue describing the feature or bug fix you plan to tackle.
-2. Fork the repository or branch from `main` with a descriptive name.
-3. Submit a pull request referencing the relevant issue.
-4. Follow the code of conduct and be respectful of the community.
+1. Open an issue describing the change or bug fix you propose.
+2. Create a branch from `main` following the naming convention `type/short-description` (e.g., `feat/portfolio-rebalancing`).
+3. Write comprehensive tests alongside your code.
+4. Run `make lint typecheck test` before pushing.
+5. Submit a PR referencing the issue and request a review from at least one maintainer.
+6. Address feedback promptly and ensure the branch remains up to date with `main`.
 
-## License
-The project will be released under the MIT License. Licensing files will be added alongside the first code commit.
+We follow the [Contributor Covenant](https://www.contributor-covenant.org/) code of conduct.
 
-## Contact
-For questions or to join the project, reach out to the maintainers at `team@investing.app`.
+## Support
+Questions, partnership inquiries, and security disclosures can be sent to [team@investing.app](mailto:team@investing.app). Please include "Investing Platform" in the subject line for faster routing.
